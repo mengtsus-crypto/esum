@@ -27,8 +27,9 @@ code{background:#f1efe9;padding:1px 5px;border-radius:4px}
   <div class="hint">選擇新的商品清單 Excel，一次產生兩個檔案：員工查詢頁用的 <b>data.enc.json</b>（加密）與消費者查價頁用的 <b>prices.json</b>（只含條碼、品名、售價）。檔案只在你的瀏覽器裡處理，不會上傳到任何地方。</div>
   <label>1. 商品清單（.xlsx / .xls / .csv）<input type="file" id="f" accept=".xlsx,.xls,.csv"></label>
   <label>工作表<select id="sheet" disabled></select></label>
-  <label>2. 幣別<select id="cur"><option>SGD</option><option>RM</option><option>NT$</option><option>HK$</option><option>$</option></select></label>
-  <label>3. 員工頁密碼<input type="password" id="pw1" autocomplete="new-password" placeholder="至少 8 個字元"></label>
+  <label>2. 活動名稱（顯示在消費者查價頁與 QR Code 立牌）<input id="event" placeholder="例如 2026 COMIC FIESTA"></label>
+  <label>3. 幣別<select id="cur"><option>SGD</option><option>RM</option><option>NT$</option><option>HK$</option><option>$</option></select></label>
+  <label>4. 員工頁密碼<input type="password" id="pw1" autocomplete="new-password" placeholder="至少 8 個字元"></label>
   <label>再輸入一次<input type="password" id="pw2" autocomplete="new-password"></label>
   <button id="go" disabled>產生 data.enc.json ＋ prices.json</button>
   <div class="msg" id="msg"></div>
@@ -47,8 +48,8 @@ const FIELDS=[
   {key:'counter',zh:'櫃號',en:'Box no.',req:true,alias:['櫃號','box label','box lable','櫃位編號','counter','櫃位']},
   {key:'series',zh:'作品',en:'Series',alias:['作品','作品名','系列','ip','櫃位']},
   {key:'zone',zh:'櫃位/區域',en:'Zone',alias:['櫃位','區域','zone','area']},
-  {key:'price',zh:'售價',en:'Price',req:true,ex:/ntd|twd|台幣|成本|cost|金額|amount/,alias:['sg售價','售價','售价','定價','單價','rsp','price','價格']},
-  {key:'stock',zh:'期初庫存',en:'Opening stock',req:true,ex:/成本|金額|cost|amount/,alias:['期初庫存','期初','order qty','總計','總數','庫存','數量','qty','stock']},
+  {key:'price',zh:'售價',en:'Price',req:true,ex:/ntd|twd|台幣|成本|cost|金額|amount/,alias:['sg售價','原價','原价','售價','售价','定價','單價','rsp','price','價格']},
+  {key:'stock',zh:'期初庫存',en:'Opening stock',req:true,ex:/成本|金額|cost|amount/,alias:['期初庫存','期初','預計總計','预计总计','order qty','總計','總數','庫存','數量','qty','stock']},
   {key:'special',zh:'特價',en:'Sale price',ex:/ntd|twd|台幣|成本|cost|金額|amount/,alias:['最後現場售價','現場售價','特價','特价','優惠價','final price','sale price','promo price']},
   {key:'status',zh:'狀態',en:'Status',alias:['status','活動','狀態','備註','note']},
   {key:'gwp',zh:'滿額贈門檻',en:'GWP threshold',alias:['gwp','滿額贈']},
@@ -74,6 +75,13 @@ function parseStatus(s){
   return r;
 }
 
+/* Read a sheet; a decimal number is taken as Excel shows it (e.g. 15.4929 shown as "15" → 15),
+   so prices match what people see in the spreadsheet. Whole numbers (barcodes, quantities) are left as they are. */
+function readRows(ws){
+  const raw=XLSX.utils.sheet_to_json(ws,{header:1,raw:true,defval:''}),shown=XLSX.utils.sheet_to_json(ws,{header:1,raw:false,defval:''});
+  return raw.map((r,i)=>r.map((v,j)=>{if(typeof v==='number'&&!Number.isInteger(v)){const s=String((shown[i]||[])[j]??'').trim();
+    if(/^-?[\d,]*\.?\d+$/.test(s.replace(/[^\d.,\-]/g,''))){const n=parseFloat(s.replace(/[^\d.\-]/g,''));if(!isNaN(n))return n}}return v}));
+}
 function guessHeaderRow(rows){
   let best=0,bs=-1;
   for(let r=0;r<Math.min(rows.length,15);r++){const m=guessMap((rows[r]||[]).map(cellStr));const s=Object.keys(m).length;if(s>bs){bs=s;best=r}}
@@ -142,8 +150,8 @@ function slimRows(rows){
   for(let r=hr+1;r<rows.length;r++){const row=rows[r]||[];const v=keys.map(k=>row[map[k]]);if(v.some(x=>x!==''&&x!=null))out.push(v)}
   return {rows:out,keys};
 }
-function check(){$('go').disabled=!(wb&&$('pw1').value.length>=8&&$('pw1').value===$('pw2').value)}
-['pw1','pw2'].forEach(i=>$(i).oninput=check);
+function check(){$('go').disabled=!(wb&&$('event').value.trim()&&$('pw1').value.length>=8&&$('pw1').value===$('pw2').value)}
+['pw1','pw2','event'].forEach(i=>$(i).oninput=check);
 $('f').onchange=e=>{const f=e.target.files[0];if(!f)return;fname=f.name;const r=new FileReader();
   r.onload=ev=>{try{
     if(/\.csv$/i.test(f.name)){wb=XLSX.read(new TextDecoder('utf-8').decode(ev.target.result),{type:'string',raw:true})}
@@ -156,7 +164,7 @@ $('go').onclick=async()=>{
   $('go').disabled=true;$('msg').className='msg';$('msg').textContent='處理中…';
   try{
     const name=$('sheet').value||wb.SheetNames[0];
-    const rows=XLSX.utils.sheet_to_json(wb.Sheets[name],{header:1,raw:true,defval:''})
+    const rows=readRows(wb.Sheets[name])
       .map(r=>r.map(v=>v instanceof Date?v.toISOString().slice(0,10):v));
     const cur=$('cur').value;
     const pr=buildPrices(rows,cur);
@@ -168,7 +176,7 @@ $('go').onclick=async()=>{
     const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv},key,plain);
     save('data.enc.json',JSON.stringify({v:1,kdf:'PBKDF2-SHA256',iter,salt:b64(salt),iv:b64(iv),ct:b64(ct)}));
     await new Promise(r=>setTimeout(r,400));
-    save('prices.json',JSON.stringify({currency:cur,updated:new Date().toISOString().slice(0,10),items:pr.items}));
+    save('prices.json',JSON.stringify({event:$('event').value.trim(),currency:cur,updated:new Date().toISOString().slice(0,10),items:pr.items}));
     const priceCol=(slim.keys.includes('price')?'':'⚠ 找不到售價欄！');
     $('msg').className='msg ok';
     $('msg').textContent=`完成：員工頁 ${slim.rows.length-1} 列、消費者頁 ${pr.items.length} 個商品。${priceCol}`+(pr.bad?`\n⚠ 有 ${pr.bad} 個條碼不是標準 EAN-13 / EAN-8（例如含英文字母），客人掃不到也無法輸入，請檢查清單。`:'');
