@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <title>QR Code Sign · Price Check</title>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700&family=Space+Grotesk:wght@700&family=Noto+Sans+TC:wght@500&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700&family=Space+Grotesk:wght@700&family=Noto+Sans+SC:wght@500&display=swap">
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
 <style>
 body{margin:0;background:#ECE6D8;font-family:Inter,Arial,sans-serif;color:#16151A}
@@ -28,6 +28,7 @@ body{margin:0;background:#ECE6D8;font-family:Inter,Arial,sans-serif;color:#16151
 <div class="tools">
   <label for="url">QR Code 網址</label>
   <input id="url">
+  <label style="font-weight:500;display:flex;align-items:center;gap:6px;white-space:nowrap"><input type="checkbox" id="ms" style="min-width:0;flex:none;width:18px;height:18px"> 加上馬來文</label>
   <button class="primary" id="jpg" type="button">下載 A4 JPG</button>
   <button id="print" type="button">直接列印</button>
 </div>
@@ -37,7 +38,7 @@ body{margin:0;background:#ECE6D8;font-family:Inter,Arial,sans-serif;color:#16151
 <script>
 const $=id=>document.getElementById(id);
 const W=3508,H=2480,A5=W/2;           // 300 dpi: A4 landscape = 297 × 210 mm
-let EVENT='';
+let EVENT='',MS=false,LOADED=false;
 const C={bg:'#FBF7EE',ink:'#16151A',mute:'#5F5B52',amber:'#F2B705',pill:'#FDEBB0',pillInk:'#6B4300',cut:'#B9AE96'};
 $('url').value=location.href.replace(/qr\.html.*$/,'');
 const logo=new Image();logo.src='muse_logo.png';
@@ -53,28 +54,42 @@ function drawSign(x,ox,q){
   if(EVENT){x.font='700 54px Inter, Arial, sans-serif';let fs=54;while(x.measureText(EVENT).width>A5-360&&fs>30){fs-=2;x.font=`700 ${fs}px Inter, Arial, sans-serif`}
     const pw=x.measureText(EVENT).width+90;x.fillStyle=C.pill;roundRect(x,cx-pw/2,450,pw,96,48);x.fill();
     x.fillStyle=C.pillInk;x.textBaseline='middle';x.fillText(EVENT,cx,500)}
-  // headline
+  // headline + translations (Malay is added for events in Malaysia)
+  const ZH='500 66px "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif';
   x.fillStyle=C.ink;x.textBaseline='alphabetic';x.font='700 150px "Space Grotesk", Inter, Arial, sans-serif';
-  x.fillText('Scan to check',cx,760);x.fillText('the price',cx,915);
-  x.fillStyle=C.mute;x.font='500 66px "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif';
-  x.fillText('掃描 QR Code 查詢商品價格',cx,1040);
+  let y;
+  if(MS){
+    x.fillText('Scan to check',cx,730);x.fillText('the price',cx,880);
+    x.fillStyle=C.ink;x.font='600 64px Inter, Arial, sans-serif';x.fillText('Imbas untuk semak harga',cx,1000);
+    x.fillStyle=C.mute;x.font=ZH;x.fillText('扫描 QR Code 查询商品价格',cx,1092);y=1170;
+  }else{
+    x.fillText('Scan to check',cx,760);x.fillText('the price',cx,915);
+    x.fillStyle=C.mute;x.font=ZH;x.fillText('扫描 QR Code 查询商品价格',cx,1040);y=1130;
+  }
   // QR with amber frame
-  const n=q.getModuleCount(),qs=840,cell=Math.floor(qs/n),real=cell*n,pad=60,frame=28,box=real+pad*2;
-  const bx=cx-box/2,by=1130;
+  const n=q.getModuleCount(),qs=MS?760:840,cell=Math.floor(qs/n),real=cell*n,pad=60,frame=28,box=real+pad*2;
+  const bx=cx-box/2,by=y;
   x.fillStyle=C.amber;roundRect(x,bx-frame,by-frame,box+frame*2,box+frame*2,60);x.fill();
   x.fillStyle='#FFFFFF';roundRect(x,bx,by,box,box,36);x.fill();
   x.fillStyle=C.ink;
   for(let r=0;r<n;r++)for(let k=0;k<n;k++)if(q.isDark(r,k))x.fillRect(bx+pad+k*cell,by+pad+r*cell,cell,cell);
   // steps
   x.fillStyle=C.mute;x.font='500 52px Inter, Arial, sans-serif';
-  const ty=by+box+frame+130;
-  x.fillText('Open your phone camera and scan this code,',cx,ty);
-  x.fillText('then scan the barcode on any item.',cx,ty+72);
+  const ty=by+box+frame+120;
+  if(MS){
+    x.fillText('Scan this code, then scan any item\'s barcode.',cx,ty);
+    x.font='500 48px Inter, Arial, sans-serif';x.fillText('Imbas kod ini, kemudian imbas kod bar barangan.',cx,ty+70);
+    x.font=ZH.replace('66px','48px');x.fillText('扫描此码后，再扫描商品条形码即可。',cx,ty+140);
+  }else{
+    x.fillText('Open your phone camera and scan this code,',cx,ty);
+    x.fillText('then scan the barcode on any item.',cx,ty+72);
+  }
 }
 async function render(){
   const u=$('url').value.trim();if(!u)return;
-  if(!EVENT){try{const d=await (await fetch('prices.json',{cache:'no-cache'})).json();EVENT=d.event||''}catch(e){}}
-  try{await Promise.all([document.fonts.load('700 150px "Space Grotesk"'),document.fonts.load('700 54px Inter'),document.fonts.load('500 66px "Noto Sans TC"','掃描查詢商品價格')])}catch(e){}
+  if(!LOADED){LOADED=true;try{const d=await (await fetch('prices.json',{cache:'no-cache'})).json();EVENT=d.event||'';MS=d.currency==='RM';$('ms').checked=MS}catch(e){}}
+  MS=$('ms').checked;
+  try{await Promise.all([document.fonts.load('700 150px "Space Grotesk"'),document.fonts.load('700 54px Inter'),document.fonts.load('500 66px "Noto Sans SC"','扫描查询商品价格此码后再条形即可')])}catch(e){}
   if(!logo.complete)await new Promise(r=>{logo.onload=logo.onerror=r});
   const q=qrcode(0,'M');q.addData(u);q.make();
   const x=$('cv').getContext('2d');x.fillStyle='#FFFFFF';x.fillRect(0,0,W,H);
@@ -85,6 +100,7 @@ async function render(){
 }
 let t;$('url').addEventListener('input',()=>{clearTimeout(t);t=setTimeout(render,300)});
 $('jpg').onclick=async()=>{await render();const a=document.createElement('a');a.href=$('cv').toDataURL('image/jpeg',0.95);a.download='MUSE_'+(EVENT||'event').replace(/[^\w]+/g,'_')+'_price-check_A4.jpg';document.body.appendChild(a);a.click();a.remove()};
+$('ms').onchange=render;
 $('print').onclick=async()=>{await render();setTimeout(()=>window.print(),200)};
 render();
 </script>
