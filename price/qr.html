@@ -37,6 +37,7 @@ body{margin:0;background:#ECE6D8;font-family:Inter,Arial,sans-serif;color:#16151
 <script>
 const $=id=>document.getElementById(id);
 const W=3508,H=2480,A5=W/2;           // 300 dpi: A4 landscape = 297 × 210 mm
+let EVENT='';
 const C={bg:'#FBF7EE',ink:'#16151A',mute:'#5F5B52',amber:'#F2B705',pill:'#FDEBB0',pillInk:'#6B4300',cut:'#B9AE96'};
 $('url').value=location.href.replace(/qr\.html.*$/,'');
 const logo=new Image();logo.src='muse_logo.png';
@@ -48,9 +49,10 @@ function drawSign(x,ox,q){
   // logo
   if(logo.complete&&logo.naturalWidth){const lh=250,lw=logo.naturalWidth*lh/logo.naturalHeight;x.drawImage(logo,cx-lw/2,150,lw,lh)}
   // event pill
-  x.font='700 54px Inter, Arial, sans-serif';const pt='MUSE@2026AFA',pw=x.measureText(pt).width+90;
-  x.fillStyle=C.pill;roundRect(x,cx-pw/2,450,pw,96,48);x.fill();
-  x.fillStyle=C.pillInk;x.textAlign='center';x.textBaseline='middle';x.fillText(pt,cx,500);
+  x.textAlign='center';
+  if(EVENT){x.font='700 54px Inter, Arial, sans-serif';let fs=54;while(x.measureText(EVENT).width>A5-360&&fs>30){fs-=2;x.font=`700 ${fs}px Inter, Arial, sans-serif`}
+    const pw=x.measureText(EVENT).width+90;x.fillStyle=C.pill;roundRect(x,cx-pw/2,450,pw,96,48);x.fill();
+    x.fillStyle=C.pillInk;x.textBaseline='middle';x.fillText(EVENT,cx,500)}
   // headline
   x.fillStyle=C.ink;x.textBaseline='alphabetic';x.font='700 150px "Space Grotesk", Inter, Arial, sans-serif';
   x.fillText('Scan to check',cx,760);x.fillText('the price',cx,915);
@@ -71,6 +73,7 @@ function drawSign(x,ox,q){
 }
 async function render(){
   const u=$('url').value.trim();if(!u)return;
+  if(!EVENT){try{const d=await (await fetch('prices.json',{cache:'no-cache'})).json();EVENT=d.event||''}catch(e){}}
   try{await Promise.all([document.fonts.load('700 150px "Space Grotesk"'),document.fonts.load('700 54px Inter'),document.fonts.load('500 66px "Noto Sans TC"','掃描查詢商品價格')])}catch(e){}
   if(!logo.complete)await new Promise(r=>{logo.onload=logo.onerror=r});
   const q=qrcode(0,'M');q.addData(u);q.make();
@@ -81,7 +84,7 @@ async function render(){
   $('out').src=$('cv').toDataURL('image/jpeg',0.92);
 }
 let t;$('url').addEventListener('input',()=>{clearTimeout(t);t=setTimeout(render,300)});
-$('jpg').onclick=async()=>{await render();const a=document.createElement('a');a.href=$('cv').toDataURL('image/jpeg',0.95);a.download='MUSE_2026AFA_price-check_A4.jpg';document.body.appendChild(a);a.click();a.remove()};
+$('jpg').onclick=async()=>{await render();const a=document.createElement('a');a.href=$('cv').toDataURL('image/jpeg',0.95);a.download='MUSE_'+(EVENT||'event').replace(/[^\w]+/g,'_')+'_price-check_A4.jpg';document.body.appendChild(a);a.click();a.remove()};
 $('print').onclick=async()=>{await render();setTimeout(()=>window.print(),200)};
 render();
 </script>
