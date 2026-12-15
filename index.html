@@ -6,6 +6,7 @@
 <meta name="robots" content="noindex, nofollow, noarchive, noimageindex">
 <title>展覽現場商品查詢</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js" defer></script>
 <style>
 :root{
   --bg:#f5f4f0;--card:#fff;--ink:#1d1d1b;--mute:#6b6a65;--line:#e3e1da;
@@ -120,6 +121,38 @@ mark{background:var(--hl);color:inherit;padding:0 1px;border-radius:2px}
 .lock input[type=password]:focus{outline:none;border-color:var(--accent)}
 .lock .btn{width:100%;padding:11px;margin-top:8px}
 .lock .lang{margin-bottom:12px}
+/* ---- mode tabs + shelf check ---- */
+.tabs{display:flex;gap:4px;margin-top:10px;background:#e9e6de;border-radius:11px;padding:3px}
+.tabs button{flex:1;border:0;background:transparent;border-radius:9px;padding:8px 6px;font-weight:600;cursor:pointer;color:var(--mute)}
+.tabs button.on{background:var(--card);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.08)}
+[hidden]{display:none!important}
+.ck-card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:12px;margin-top:12px;display:flex;flex-direction:column;gap:10px}
+.ck-row{display:flex;gap:8px;align-items:center}
+.ck-row select,.ck-row input{flex:1;min-width:0;padding:10px;border:1px solid var(--line);border-radius:10px;background:#fff;font-size:15px}
+.ck-row label{font-size:13px;color:var(--mute);white-space:nowrap;min-width:52px}
+.bar{height:10px;border-radius:999px;background:#ece9e1;overflow:hidden}
+.bar i{display:block;height:100%;background:#15803D;border-radius:999px;transition:width .25s}
+.ck-prog{display:flex;justify-content:space-between;align-items:baseline;font-size:14px}
+.ck-prog b{font-size:20px;font-variant-numeric:tabular-nums}
+.ck-cam{position:relative;border-radius:12px;overflow:hidden;background:#24211d;aspect-ratio:4/3;max-height:300px}
+.ck-cam video{width:100%;height:100%;object-fit:cover;display:block}
+.ck-frame{position:absolute;left:10%;right:10%;top:30%;bottom:30%;border:3px solid rgba(255,255,255,.9);border-radius:12px;box-shadow:0 0 0 2000px rgba(0,0,0,.35)}
+.ck-frame::after{content:"";position:absolute;left:8px;right:8px;top:50%;height:2px;background:#f59e0b}
+.ck-banner{border-radius:10px;padding:10px 12px;font-size:14px;font-weight:600;line-height:1.4}
+.ck-banner.ok{background:#e7f6ec;color:#14532d}.ck-banner.warn{background:#fff3d6;color:#7a4a00}
+.ck-banner.err{background:#fdecea;color:#7a1a12}.ck-banner.dup{background:#eef0f3;color:#374151}
+.ck-filters{display:flex;gap:6px;margin-top:12px}
+.ck-list{display:flex;flex-direction:column;gap:6px;margin-top:8px}
+.ck-item{display:flex;gap:10px;align-items:flex-start;text-align:left;width:100%;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;cursor:pointer;font:inherit;color:inherit}
+.ck-item.done{background:var(--zero-bg);border-color:#cfe6d3}
+.ck-box{flex:0 0 24px;height:24px;border-radius:7px;border:2px solid #b9b5aa;display:flex;align-items:center;justify-content:center;margin-top:1px;background:#fff}
+.ck-item.done .ck-box{background:#15803D;border-color:#15803D;color:#fff}
+.ck-item .nm{font-weight:600;font-size:14.5px;line-height:1.35;word-break:break-word}
+.ck-item .sub{font-size:12.5px;color:var(--mute);margin-top:2px;word-break:break-word}
+.ck-item .ids2{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;color:#2f5fa7;margin-top:3px}
+.ck-actions{display:flex;flex-direction:column;gap:8px;margin-top:14px}
+.ck-actions .btn{padding:12px;font-weight:600}
+textarea.ck-report{width:100%;min-height:160px;border:1px solid var(--line);border-radius:10px;padding:10px;font:12.5px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;background:#fbfaf7}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#222;color:#fff;padding:8px 14px;border-radius:999px;font-size:13px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:30}
 .toast.show{opacity:1}
 </style>
@@ -136,6 +169,11 @@ mark{background:var(--hl);color:inherit;padding:0 1px;border-radius:2px}
         <button class="btn ghost" id="btnMenu" aria-label="Menu">⋯</button>
       </div>
     </div>
+    <div class="tabs" role="tablist">
+      <button type="button" role="tab" data-mode="lookup"></button>
+      <button type="button" role="tab" data-mode="check"></button>
+    </div>
+    <div id="lookupCtl">
     <form class="search" id="searchForm" autocomplete="off">
       <input id="q" type="search" inputmode="search">
       <button class="btn primary" type="submit" data-t="search"></button>
@@ -152,13 +190,50 @@ mark{background:var(--hl);color:inherit;padding:0 1px;border-radius:2px}
       <button type="button" class="chip bag" data-tag="bag"></button>
       <button type="button" class="chip gwp" data-tag="gwp"></button>
     </div>
+    </div>
   </div>
 </header>
 
 <main class="wrap">
+  <section id="checkView" hidden>
+    <div class="ck-card">
+      <div class="ck-row"><label for="ckCounter" data-c="counter"></label><select id="ckCounter"></select></div>
+      <div class="ck-row"><label for="ckName" data-c="checker"></label><input id="ckName" autocomplete="name"></div>
+      <div class="ck-prog"><span id="ckProgText"></span><b id="ckProgNum"></b></div>
+      <div class="bar"><i id="ckBar" style="width:0"></i></div>
+    </div>
+    <div class="ck-card">
+      <button class="btn primary" type="button" id="ckScanBtn" style="padding:13px;font-weight:700"></button>
+      <div class="ck-cam" id="ckCam" hidden><video id="ckVideo" playsinline muted autoplay></video><div class="ck-frame" id="ckFrame"></div></div>
+      <form class="ck-row" id="ckForm" autocomplete="off">
+        <input id="ckInput" inputmode="text" aria-label="barcode">
+        <button class="btn" type="submit" data-c="ok"></button>
+      </form>
+      <div class="ck-banner" id="ckBanner" role="status" aria-live="polite" hidden></div>
+    </div>
+    <div class="ck-filters">
+      <button type="button" class="chip" data-ckf="todo"></button>
+      <button type="button" class="chip" data-ckf="done"></button>
+      <button type="button" class="chip" data-ckf="all"></button>
+    </div>
+    <div class="hint" style="margin-top:6px" data-c="tapHint"></div>
+    <div class="ck-list" id="ckList"></div>
+    <div class="ck-actions">
+      <button class="btn" type="button" id="ckWa" style="background:#1DA851;border-color:#1DA851;color:#fff;font-weight:700;display:flex;align-items:center;justify-content:center;gap:8px"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 20.5l1.3-4.3A8.5 8.5 0 1 1 8 19.3z"/><path d="M9 8.5c0 3.5 2.5 6.5 6 7l1.3-1.6-2.3-1.1-.9.9a5 5 0 0 1-2.6-2.6l.9-.9L10.3 8z"/></svg><span></span></button>
+      <button class="btn primary" type="button" id="ckShare"></button>
+      <button class="btn" type="button" id="ckCopy"></button>
+      <details><summary class="hint" data-c="preview" style="cursor:pointer"></summary><textarea class="ck-report" id="ckReport" readonly></textarea></details>
+      <div class="ck-row" style="gap:6px">
+        <button class="btn" type="button" id="ckReset" style="color:#b91c1c;flex:1"></button>
+        <button class="btn" type="button" id="ckResetAll" style="color:#b91c1c;flex:1"></button>
+      </div>
+    </div>
+  </section>
+  <div id="lookupView">
     <div id="list" class="list"></div>
   <div id="pager" class="pager"></div>
   <details class="help" id="help"><summary data-t="helpTitle"></summary><div id="helpBody"></div></details>
+  </div>
 </main>
 
 <input type="file" id="file" accept=".xlsx,.xls,.csv" hidden>
@@ -292,8 +367,8 @@ const FIELDS=[
   {key:'counter',zh:'櫃號',en:'Box no.',req:true,alias:['櫃號','box label','box lable','櫃位編號','counter','櫃位']},
   {key:'series',zh:'作品',en:'Series',alias:['作品','作品名','系列','ip','櫃位']},
   {key:'zone',zh:'櫃位/區域',en:'Zone',alias:['櫃位','區域','zone','area']},
-  {key:'price',zh:'售價',en:'Price',req:true,ex:/ntd|twd|台幣|成本|cost|金額|amount/,alias:['sg售價','售價','售价','定價','單價','rsp','price','價格']},
-  {key:'stock',zh:'期初庫存',en:'Opening stock',req:true,ex:/成本|金額|cost|amount/,alias:['期初庫存','期初','order qty','總計','總數','庫存','數量','qty','stock']},
+  {key:'price',zh:'售價',en:'Price',req:true,ex:/ntd|twd|台幣|成本|cost|金額|amount/,alias:['sg售價','原價','原价','售價','售价','定價','單價','rsp','price','價格']},
+  {key:'stock',zh:'期初庫存',en:'Opening stock',req:true,ex:/成本|金額|cost|amount/,alias:['期初庫存','期初','預計總計','预计总计','order qty','總計','總數','庫存','數量','qty','stock']},
   {key:'special',zh:'特價',en:'Sale price',ex:/ntd|twd|台幣|成本|cost|金額|amount/,alias:['最後現場售價','現場售價','特價','特价','優惠價','final price','sale price','promo price']},
   {key:'status',zh:'狀態',en:'Status',alias:['status','活動','狀態','備註','note']},
   {key:'gwp',zh:'滿額贈門檻',en:'GWP threshold',alias:['gwp','滿額贈']},
@@ -374,6 +449,13 @@ function hl(text,pq,isCode){
 }
 
 /* ================= build items from rows ================= */
+/* Read a sheet; a decimal number is taken as Excel shows it (e.g. 15.4929 shown as "15" → 15),
+   so prices match what people see in the spreadsheet. Whole numbers (barcodes, quantities) are left as they are. */
+function readRows(ws){
+  const raw=XLSX.utils.sheet_to_json(ws,{header:1,raw:true,defval:''}),shown=XLSX.utils.sheet_to_json(ws,{header:1,raw:false,defval:''});
+  return raw.map((r,i)=>r.map((v,j)=>{if(typeof v==='number'&&!Number.isInteger(v)){const s=String((shown[i]||[])[j]??'').trim();
+    if(/^-?[\d,]*\.?\d+$/.test(s.replace(/[^\d.,\-]/g,''))){const n=parseFloat(s.replace(/[^\d.\-]/g,''));if(!isNaN(n))return n}}return v}));
+}
 function guessHeaderRow(rows){
   let best=0,bs=-1;
   for(let r=0;r<Math.min(rows.length,15);r++){const m=guessMap((rows[r]||[]).map(cellStr));const s=Object.keys(m).length;if(s>bs){bs=s;best=r}}
@@ -471,7 +553,7 @@ function applyLang(){
   document.querySelectorAll('[data-lang]').forEach(b=>b.classList.toggle('on',b.dataset.lang===pref.lang));
   document.querySelectorAll('[data-tag]').forEach(b=>{const t=TAGS[b.dataset.tag];b.innerHTML=pref.lang==='zh'?`${t.zh} <span class="hint" style="color:inherit;opacity:.7">${t.en}</span>`:`${t.en} <span class="hint" style="color:inherit;opacity:.7">${t.zh}</span>`});
   $('q').placeholder=L().ph;$('helpBody').innerHTML=HELP[pref.lang];
-  refreshSelects();refreshInfo();render();
+  refreshSelects();refreshInfo();render();ckApplyLang();
 }
 function refreshInfo(){
   const m=DB.meta||{};const n=fmt(DB.items.length);const f=DB.builtIn?(pref.lang==='zh'?`${m.file||'AFA'}（${L().builtIn}）`:`${m.file||'AFA'} (${L().builtIn})`):m.file;
@@ -517,7 +599,7 @@ function render(){
   const by={stockDesc:(a,b)=>(b.stock??-1)-(a.stock??-1),stockAsc:(a,b)=>(a.stock??1e9)-(b.stock??1e9),
     priceDesc:(a,b)=>(eff(b)??-1)-(eff(a)??-1),priceAsc:(a,b)=>(eff(a)??1e9)-(eff(b)??1e9),
     sale:(a,b)=>(b.tags.includes('sale')-a.tags.includes('sale')),
-    nameZh:(a,b)=>natCmp(a.nameZh||'￿',b.nameZh||'￿'),nameEn:(a,b)=>natCmp(a.nameEn||'~',b.nameEn||'~')}[state.sort];
+    nameZh:(a,b)=>natCmp(a.nameZh||' ',b.nameZh||' '),nameEn:(a,b)=>natCmp(a.nameEn||'~',b.nameEn||'~')}[state.sort];
   if(by)rows.sort((a,b)=>by(a,b)||a._i-b._i);
 
 
@@ -546,7 +628,7 @@ function render(){
 /* ================= import UI ================= */
 let pending=null;
 function readSheet(name){
-  const rows=XLSX.utils.sheet_to_json(pending.wb.Sheets[name],{header:1,raw:true,defval:''});
+  const rows=readRows(pending.wb.Sheets[name]);
   pending.sheetName=name;pending.rows=rows;pending.headerRow=guessHeaderRow(rows);
   pending.headers=(rows[pending.headerRow]||[]).map(cellStr);pending.map=fixMap(rows,pending.headerRow,guessMap(pending.headers));
 }
@@ -604,6 +686,213 @@ function useBuiltIn(){
   DB={items,meta:{file:BUILTIN.file},builtIn:true};
   if(BUILTIN.currency&&!lsGet(LS+'.pref')?.curSet)pref.cur=BUILTIN.currency;
 }
+
+
+/* ================= shelf check (上架檢查) ================= */
+const CKT={
+zh:{tabLookup:'商品查詢',tabCheck:'上架檢查',counter:'檢查櫃號',checker:'檢查人',checkerPh:'輸入你的名字',scan:'開始掃描條碼',stop:'停止掃描',
+  inputPh:'掃不到時：輸入條碼 / 品號 / 條碼末碼',ok:'打勾',fTodo:n=>`未上架 ${n}`,fDone:n=>`已上架 ${n}`,fAll:n=>`全部 ${n}`,
+  progress:'上架進度',complete:'✓ 本櫃全部上架完成',tapHint:'點商品可以手動打勾或取消（例如條碼無法掃描的商品）',preview:'預覽回報內容',
+  rOk:n=>`✓ 已打勾：${n}`,rDup:n=>`已經打勾過：${n}`,rMis:(n,c)=>`⚠ 放錯櫃！這項應在「${c}」— 已幫你在原櫃位打勾：${n}`,
+  rNone:c=>`✕ 清單上沒有這個條碼：${c}`,rMany:n=>`符合 ${n} 項，請輸入完整條碼`,
+  share:'分享到其他 App（LINE / Teams…）',wa:'傳送到 WhatsApp',waLong:'內容較長，已複製回報；WhatsApp 開啟後請在對話中貼上',copy:'複製回報文字',copied:'已複製，貼到群組即可',copyFail:'無法自動複製，請展開「預覽回報內容」長按複製',
+  reset:'清除本櫃紀錄',resetAll:'清除全部紀錄',confirm:'再按一次確認',camErr:'無法開啟相機，請改用輸入條碼',needName:'請先填寫檢查人',
+  empty:'沒有符合的商品',
+  rpTitle:'【上架檢查回報】',rpBy:'檢查人',rpTime:'時間',rpDone:'全部上架',rpMissing:n=>`未上架 ${n} 項：`,rpMis:n=>`放錯櫃 ${n} 項：`,
+  rpMisLine:(c,f)=>`應在 ${c}，放在 ${f}`,rpNone:'（尚未檢查任何櫃位）',sep:'：',comma:'，'},
+en:{tabLookup:'Lookup',tabCheck:'Shelf check',counter:'Box',checker:'Checker',checkerPh:'Your name',scan:'Start scanning',stop:'Stop scanning',
+  inputPh:"Can't scan? Type barcode / item code / last digits",ok:'Tick',fTodo:n=>`Not shelved ${n}`,fDone:n=>`Shelved ${n}`,fAll:n=>`All ${n}`,
+  progress:'Shelving progress',complete:'✓ Everything in this box is on the shelf',tapHint:'Tap an item to tick or untick it by hand (e.g. items whose barcode will not scan)',preview:'Preview the report',
+  rOk:n=>`✓ Ticked: ${n}`,rDup:n=>`Already ticked: ${n}`,rMis:(n,c)=>`⚠ Wrong box! This belongs in "${c}" — ticked there: ${n}`,
+  rNone:c=>`✕ Not on the list: ${c}`,rMany:n=>`${n} items match – type the full barcode`,
+  share:'Share to other apps (LINE / Teams…)',wa:'Send via WhatsApp',waLong:'Long report copied – paste it into the WhatsApp chat',copy:'Copy report text',copied:'Copied – paste it into the group chat',copyFail:'Could not copy – open "Preview the report" and copy by hand',
+  reset:'Clear this box',resetAll:'Clear everything',confirm:'Tap again to confirm',camErr:'Cannot open the camera – type the barcode instead',needName:'Please enter the checker name first',
+  empty:'No items here',
+  rpTitle:'[Shelf check report] ',rpBy:'Checker',rpTime:'Time',rpDone:'all shelved',rpMissing:n=>`${n} not shelved:`,rpMis:n=>`${n} in the wrong box:`,
+  rpMisLine:(c,f)=>`belongs in ${c}, found in ${f}`,rpNone:'(no boxes checked yet)',sep:': ',comma:', '}};
+const CL=()=>CKT[pref.lang];
+let CHK={sig:'',checked:{},mis:[],visited:[],name:''};
+let ck={counter:'',filter:'todo',stream:null,timer:null,busy:false,last:'',lastAt:0,detector:null,zx:null,audio:null};
+const ckSig=()=>{const m=DB.meta||{};return (m.file||'')+'|'+DB.items.length};
+const ckKey=it=>(it.barcode||('#'+it._i))+'|'+it.counter;
+const ckName=it=>{const z=pref.lang==='zh';return (z?(it.nameZh||it.nameEn):(it.nameEn||it.nameZh))||it.barcode};
+const ckSub=it=>{const z=pref.lang==='zh';return z?(it.nameZh?it.nameEn:''):(it.nameEn?it.nameZh:'')};
+function ckLoad(){
+  const sig=ckSig(),st=lsGet(LS+'.shelf');
+  CHK=(st&&st.sig===sig)?st:{sig,checked:{},mis:[],visited:[],name:(st&&st.name)||''};
+  CHK.checked=CHK.checked||{};CHK.mis=CHK.mis||[];CHK.visited=CHK.visited||[];
+}
+const ckSave=()=>lsSet(LS+'.shelf',CHK);
+function ckCounters(){return [...new Set(DB.items.map(i=>i.counter).filter(Boolean))].sort(natCmp)}
+function ckItems(c){return DB.items.filter(i=>i.counter===c)}
+function ckDoneCount(c){return ckItems(c).filter(i=>CHK.checked[ckKey(i)]).length}
+
+function setMode(m){
+  pref.mode=m;lsSet(LS+'.pref',pref);
+  document.querySelectorAll('[data-mode]').forEach(b=>{b.classList.toggle('on',b.dataset.mode===m);b.setAttribute('aria-selected',String(b.dataset.mode===m))});
+  $('lookupCtl').hidden=m!=='lookup';$('lookupView').hidden=m!=='lookup';$('checkView').hidden=m!=='check';
+  if(m!=='check')ckStop();else renderCheck();
+}
+document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>setMode(b.dataset.mode));
+
+function ckApplyLang(){
+  const l=CL();
+  document.querySelector('[data-mode="lookup"]').textContent=l.tabLookup;
+  document.querySelector('[data-mode="check"]').textContent=l.tabCheck;
+  document.querySelectorAll('[data-c]').forEach(e=>{const v=l[e.dataset.c];if(typeof v==='string')e.textContent=v});
+  $('ckName').placeholder=l.checkerPh;$('ckInput').placeholder=l.inputPh;
+  $('ckShare').textContent=l.share;$('ckWa').querySelector('span').textContent=l.wa;$('ckCopy').textContent=l.copy;$('ckReset').textContent=l.reset;$('ckResetAll').textContent=l.resetAll;
+  $('ckScanBtn').textContent=ck.stream?l.stop:l.scan;
+  setMode(pref.mode==='check'?'check':'lookup');
+}
+function renderCheck(){
+  if(!DB.items.length)return;
+  if(CHK.sig!==ckSig())ckLoad();
+  const l=CL(),cs=ckCounters(),info=counterInfo();
+  if(!cs.includes(ck.counter))ck.counter=cs[0]||'';
+  $('ckCounter').innerHTML=cs.map(c=>{const n=ckItems(c).length,d=ckDoneCount(c);
+    return `<option value="${esc(c)}">${d===n?'✓ ':''}${esc(counterLabel(c,info.get(c)))}（${d}/${n}）</option>`}).join('');
+  $('ckCounter').value=ck.counter;
+  if(document.activeElement!==$('ckName'))$('ckName').value=CHK.name||'';
+  const its=ckItems(ck.counter),done=its.filter(i=>CHK.checked[ckKey(i)]);
+  $('ckProgText').textContent=done.length===its.length&&its.length?l.complete:l.progress;
+  $('ckProgNum').textContent=`${done.length} / ${its.length}`;
+  $('ckBar').style.width=(its.length?done.length/its.length*100:0)+'%';
+  const cnt={todo:its.length-done.length,done:done.length,all:its.length};
+  document.querySelectorAll('[data-ckf]').forEach(b=>{const k=b.dataset.ckf;b.textContent=l['f'+k[0].toUpperCase()+k.slice(1)](cnt[k]);b.classList.toggle('on',k===ck.filter);b.style.cssText=k===ck.filter?'background:var(--ink);color:#fff;border-color:var(--ink)':''});
+  const view=its.filter(i=>ck.filter==='all'||(ck.filter==='done')===!!CHK.checked[ckKey(i)]);
+  $('ckList').innerHTML=view.length?view.map(it=>{const on=!!CHK.checked[ckKey(it)];const sub=ckSub(it);
+    return `<button type="button" class="ck-item${on?' done':''}" data-ck="${it._i}" aria-pressed="${on}">
+      <span class="ck-box" aria-hidden="true">${on?'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>':''}</span>
+      <span style="min-width:0"><span class="nm" style="display:block">${esc(ckName(it))}</span>${sub?`<span class="sub" style="display:block">${esc(sub)}</span>`:''}
+      <span class="ids2" style="display:block">${esc(it.code||'—')} · ${esc(it.barcode||'—')}</span></span></button>`}).join('')
+    :`<div class="empty" style="padding:24px">${ck.filter==='todo'&&its.length?`<b style="color:#15803D">${l.complete}</b>`:l.empty}</div>`;
+  $('ckReport').value=ckReport();
+}
+$('ckCounter').onchange=e=>{ck.counter=e.target.value;renderCheck()};
+document.querySelectorAll('[data-ckf]').forEach(b=>b.onclick=()=>{ck.filter=b.dataset.ckf;renderCheck()});
+$('ckName').addEventListener('input',e=>{CHK.name=e.target.value.trim();ckSave();$('ckReport').value=ckReport()});
+$('ckList').addEventListener('click',e=>{
+  const b=e.target.closest('[data-ck]');if(!b)return;const it=DB.items[+b.dataset.ck];if(!it)return;const k=ckKey(it);
+  if(CHK.checked[k]){delete CHK.checked[k];CHK.mis=CHK.mis.filter(m=>m.k!==k)}
+  else{CHK.checked[k]=Date.now();ckVisit(ck.counter)}
+  ckSave();renderCheck();
+});
+function ckVisit(c){if(c&&!CHK.visited.includes(c))CHK.visited.push(c)}
+
+/* feedback: banner, sound, vibration */
+function ckBanner(kind,msg){const b=$('ckBanner');b.className='ck-banner '+kind;b.textContent=msg;b.hidden=false;
+  const pat={ok:[60],dup:[30],warn:[80,60,80],err:[200]}[kind];try{navigator.vibrate&&navigator.vibrate(pat)}catch(e){}
+  try{if(!ck.audio)return;const a=ck.audio,o=a.createOscillator(),g=a.createGain();o.connect(g);g.connect(a.destination);
+    o.frequency.value={ok:1320,dup:880,warn:620,err:300}[kind];g.gain.setValueAtTime(.12,a.currentTime);g.gain.exponentialRampToValueAtTime(.001,a.currentTime+.18);o.start();o.stop(a.currentTime+.2)}catch(e){}}
+
+/* match a scanned / typed code against the list */
+function ckHandle(raw,typed){
+  const l=CL();let code=String(raw||'').replace(/\s/g,'');if(!code)return;
+  if(/^\d{12}$/.test(code)&&!typed)code='0'+code;
+  const up=code.toUpperCase();
+  let c=DB.items.filter(i=>(i.barcode&&i.barcode.toUpperCase()===up)||(i.code&&i.code.toUpperCase()===up));
+  if(!c.length&&typed&&/^\d{4,}$/.test(code)){            // last digits, current box first
+    const inBox=ckItems(ck.counter).filter(i=>i.barcode&&i.barcode.endsWith(code));
+    const all=inBox.length?inBox:DB.items.filter(i=>i.barcode&&i.barcode.endsWith(code));
+    if(all.length>1){ckBanner('dup',l.rMany(all.length));return}
+    c=all;
+  }
+  if(!c.length){ckBanner('err',l.rNone(code));return}
+  ckVisit(ck.counter);
+  const here=c.filter(i=>i.counter===ck.counter);
+  if(here.length){
+    const t=here.find(i=>!CHK.checked[ckKey(i)]);
+    if(!t){ckBanner('dup',l.rDup(ckName(here[0])));renderCheck();return}
+    CHK.checked[ckKey(t)]=Date.now();ckSave();ckBanner('ok',l.rOk(ckName(t)));renderCheck();return;
+  }
+  // belongs to another box: tick it there and record the misplacement
+  const t=c.find(i=>!CHK.checked[ckKey(i)])||c[0],k=ckKey(t);
+  CHK.checked[k]=CHK.checked[k]||Date.now();
+  if(!CHK.mis.some(m=>m.k===k&&m.at===ck.counter))CHK.mis.push({k,b:t.barcode,name:ckName(t),should:t.counter,at:ck.counter,t:Date.now()});
+  ckSave();ckBanner('warn',l.rMis(ckName(t),ctrName(t.counter)));renderCheck();
+}
+$('ckForm').onsubmit=e=>{e.preventDefault();const v=$('ckInput').value;$('ckInput').value='';ckHandle(v,true)};
+
+/* camera scanning (same engine as the customer page) */
+function ckEanOk(c){if(/^\d{13}$/.test(c)){let s=0;for(let i=0;i<12;i++)s+=(+c[i])*(i%2?3:1);return (10-s%10)%10===+c[12]}
+  if(/^\d{8}$/.test(c)){let s=0;for(let i=0;i<7;i++)s+=(+c[i])*(i%2?1:3);return (10-s%10)%10===+c[7]}return false}
+async function ckStart(){
+  const l=CL();
+  try{ck.audio=ck.audio||new (window.AudioContext||window.webkitAudioContext)();ck.audio.resume&&ck.audio.resume()}catch(e){}
+  try{ck.stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}}})}
+  catch(e){ck.stream=null;ckBanner('err',l.camErr);return}
+  $('ckCam').hidden=false;const v=$('ckVideo');v.srcObject=ck.stream;try{await v.play()}catch(e){}
+  try{const tr=ck.stream.getVideoTracks()[0],caps=tr.getCapabilities?tr.getCapabilities():{};if(caps.focusMode&&caps.focusMode.includes('continuous'))await tr.applyConstraints({advanced:[{focusMode:'continuous'}]})}catch(e){}
+  if(!ck.detector&&'BarcodeDetector' in window){try{const f=await BarcodeDetector.getSupportedFormats();if(f.includes('ean_13'))ck.detector=new BarcodeDetector({formats:['ean_13','ean_8','upc_a','upc_e','code_128'].filter(x=>f.includes(x))})}catch(e){}}
+  if(!ck.detector&&!ck.zx){for(let i=0;i<50&&!window.ZXing;i++)await new Promise(r=>setTimeout(r,100));
+    if(window.ZXing){const h=new Map();h.set(ZXing.DecodeHintType.POSSIBLE_FORMATS,[ZXing.BarcodeFormat.EAN_13,ZXing.BarcodeFormat.UPC_A,ZXing.BarcodeFormat.EAN_8,ZXing.BarcodeFormat.CODE_128]);h.set(ZXing.DecodeHintType.TRY_HARDER,true);ck.zx=new ZXing.MultiFormatReader();ck.zx.setHints(h)}}
+  $('ckScanBtn').textContent=l.stop;ck.n=0;ckLoop();
+}
+function ckStop(){clearTimeout(ck.timer);ck.timer=null;if(ck.stream){ck.stream.getTracks().forEach(t=>t.stop());ck.stream=null}
+  const v=$('ckVideo');if(v)v.srcObject=null;$('ckCam').hidden=true;$('ckScanBtn').textContent=CL().scan}
+$('ckScanBtn').onclick=()=>ck.stream?ckStop():ckStart();
+const ckCv=document.createElement('canvas'),ckCx=ckCv.getContext('2d',{willReadFrequently:true});
+function ckGrab(){
+  const v=$('ckVideo'),vw=v.videoWidth,vh=v.videoHeight;if(!vw||!vh)return null;
+  const box=v.getBoundingClientRect(),fr=$('ckFrame').getBoundingClientRect();
+  const sc=Math.max(box.width/vw,box.height/vh),ox=(vw*sc-box.width)/2,oy=(vh*sc-box.height)/2;
+  let sx=(fr.left-box.left+ox)/sc,sy=(fr.top-box.top+oy)/sc,sw=fr.width/sc,sh=fr.height/sc;
+  const mx=sw*.12,my=sh*.4;sx=Math.max(0,sx-mx);sy=Math.max(0,sy-my);sw=Math.min(vw-sx,sw+2*mx);sh=Math.min(vh-sy,sh+2*my);
+  if(++ck.n%3===0){sx=0;sy=0;sw=vw;sh=vh}
+  sx=Math.round(sx);sy=Math.round(sy);sw=Math.round(Math.min(sw,vw-sx));sh=Math.round(Math.min(sh,vh-sy));   // whole pixels keep bars sharp
+  const tw=Math.min(1280,sw),th=Math.round(sh*tw/sw);ckCv.width=tw;ckCv.height=th;ckCx.drawImage(v,sx,sy,sw,sh,0,0,tw,th);return ckCv;
+}
+async function ckDecode(){const c=ckGrab();if(!c)return null;
+  if(ck.detector){try{const r=await ck.detector.detect(c);if(r&&r.length)return r[0].rawValue}catch(e){}return null}
+  if(ck.zx){try{return ck.zx.decodeWithState(new ZXing.BinaryBitmap(new ZXing.HybridBinarizer(new ZXing.HTMLCanvasElementLuminanceSource(c)))).getText()}catch(e){}finally{try{ck.zx.reset()}catch(e){}}}
+  return null}
+async function ckLoop(){
+  if(!ck.stream)return;
+  if(!ck.busy){ck.busy=true;const raw=await ckDecode();ck.busy=false;
+    if(raw){let code=String(raw).trim();if(/^\d{12}$/.test(code))code='0'+code;
+      const numeric=/^\d+$/.test(code);
+      if(!numeric||ckEanOk(code)){const now=Date.now();
+        if(code!==ck.last||now-ck.lastAt>2500){ck.last=code;ck.lastAt=now;ckHandle(code,false)}
+        else ck.lastAt=now;   // same item still in view: wait until it leaves
+      }}}
+  ck.timer=setTimeout(ckLoop,ck.detector?120:90);
+}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)ckStop()});
+
+/* report for the PM */
+function ckReport(){
+  const l=CL(),z=pref.lang==='zh',info=counterInfo(),d=new Date();
+  const ts=`${d.getMonth()+1}/${d.getDate()} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;
+  const out=[l.rpTitle+((DB.meta&&DB.meta.file)||''),`${l.rpBy}${l.sep}${CHK.name||'—'}　${l.rpTime}${l.sep}${ts}`,''];
+  const vis=[...CHK.visited].filter(c=>ckCounters().includes(c)).sort(natCmp);
+  if(!vis.length)out.push(l.rpNone);
+  vis.forEach(c=>{const its=ckItems(c),miss=its.filter(i=>!CHK.checked[ckKey(i)]),lbl=counterLabel(c,info.get(c));
+    if(!miss.length)out.push(`✅ ${lbl}${l.sep}${its.length}/${its.length} ${l.rpDone}`);
+    else{out.push(`⚠️ ${lbl}${l.sep}${its.length-miss.length}/${its.length}${l.comma}${l.rpMissing(miss.length)}`);
+      miss.forEach(i=>out.push(` ・${ckName(i)}｜${i.code||'—'}｜${i.barcode||'—'}`))}
+  });
+  if(CHK.mis.length){out.push('',`❗ ${l.rpMis(CHK.mis.length)}`);
+    CHK.mis.forEach(m=>out.push(` ・${m.name}｜${m.b||'—'}｜${l.rpMisLine(ctrName(m.should),ctrName(m.at))}`))}
+  return out.join('\n');
+}
+function ckNeedName(){if(CHK.name)return false;toast(CL().needName);$('ckName').focus();return true}
+$('ckCopy').onclick=async()=>{if(ckNeedName())return;const t=ckReport();$('ckReport').value=t;
+  try{await navigator.clipboard.writeText(t);toast(CL().copied)}catch(e){$('ckReport').closest('details').open=true;$('ckReport').select();toast(CL().copyFail)}};
+$('ckShare').onclick=async()=>{if(ckNeedName())return;const t=ckReport();$('ckReport').value=t;
+  if(navigator.share){try{await navigator.share({text:t});return}catch(e){if(e&&e.name==='AbortError')return}}
+  try{await navigator.clipboard.writeText(t);toast(CL().copied)}catch(e){$('ckReport').closest('details').open=true;$('ckReport').select();toast(CL().copyFail)}};
+/* WhatsApp: open the app with the report filled in. Very long reports go through the clipboard,
+   because a very long link can be cut off by the phone. */
+$('ckWa').onclick=async()=>{if(ckNeedName())return;const t=ckReport();$('ckReport').value=t;
+  let url='https://wa.me/?text='+encodeURIComponent(t);
+  if(url.length>6000){try{await navigator.clipboard.writeText(t)}catch(e){}url='https://wa.me/';toast(CL().waLong)}
+  const a=document.createElement('a');a.href=url;a.target='_blank';a.rel='noopener';document.body.appendChild(a);a.click();a.remove()};
+function ckConfirm(btn,fn){if(!btn.dataset.cf){const old=btn.textContent;btn.dataset.cf='1';btn.textContent=CL().confirm;setTimeout(()=>{delete btn.dataset.cf;btn.textContent=old},3000);return}
+  delete btn.dataset.cf;fn();ckApplyLang()}
+$('ckReset').onclick=e=>ckConfirm(e.currentTarget,()=>{ckItems(ck.counter).forEach(i=>delete CHK.checked[ckKey(i)]);
+  CHK.mis=CHK.mis.filter(m=>m.at!==ck.counter&&m.should!==ck.counter);CHK.visited=CHK.visited.filter(c=>c!==ck.counter);ckSave();$('ckBanner').hidden=true;renderCheck()});
+$('ckResetAll').onclick=e=>ckConfirm(e.currentTarget,()=>{CHK={sig:ckSig(),checked:{},mis:[],visited:[],name:CHK.name};ckSave();$('ckBanner').hidden=true;renderCheck()});
 
 /* ================= events ================= */
 document.querySelectorAll('[data-lang]').forEach(b=>b.onclick=()=>{pref.lang=b.dataset.lang;lsSet(LS+'.pref',pref);applyLang()});
